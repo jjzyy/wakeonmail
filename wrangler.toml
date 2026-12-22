@@ -1,0 +1,30 @@
+# The WakeOnMail Worker. To run your own, change MAIL_DOMAIN, PUBLIC_URL and database_id (see README.md).
+name = "wakeonmail"
+main = "src/worker.js"
+compatibility_date = "2026-10-01"
+
+[observability]
+enabled = true
+
+[vars]
+MAIL_DOMAIN = "wakeonmail.com"
+PUBLIC_URL = "https://wakeonmail.jason-zz-yang.workers.dev"
+# CHECK_MODEL / COMPILE_MODEL override the Workers AI models in src/ai.js.
+
+# Secrets (npx wrangler secret put NAME):
+#   TOKEN_KEY             random string; encrypts Gmail tokens and signs OAuth state
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   OAuth client (web app), redirect <PUBLIC_URL>/gmail/callback
+#   SIGNUP_CODE           optional invite code for the sign-up page
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wakeonmail"
+database_id = "b41394ea-2e7c-45ef-af9e-06c54978264a"
+migrations_dir = "migrations"
+
+# On Workers Free this can only send to destinations verified in Email Routing.
+[[send_email]]
+name = "EMAIL"

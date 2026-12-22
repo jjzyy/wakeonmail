@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>WakeOnMail versus polling</title>
+<meta name="claude:search" content="An interactive comparison of an email-triggered alert and a routine that checks an inbox on a schedule. Pick how often the routine checks and when the email lands, then replay the race on a 24-hour timeline. Includes a stopwatch for timing a real run. Dark plum page with rose bars; also called push versus polling demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--up:#2a1b31;--ink:#fff;--soft:#d3c5da;--dusk:#8f7aa8;--rose:#ff8fa3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+.alt{background:var(--up)}
+h1,h2,.big{font-family:"Inter Tight",Inter,sans-serif;font-weight:300;line-height:1.05;margin-block:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(28px,3.6vw,38px)}
+p{max-width:68ch;color:var(--soft);margin-block:12px 0}
+.ctl{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:end;margin-top:24px}
+fieldset{border:0;padding:0;margin:0}legend,label.t{font-size:14px;color:var(--soft);padding:0;margin-bottom:6px;display:block}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--dusk);background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--dusk);color:#120a16}
+button.go{background:var(--rose);border-color:var(--rose);color:#2a0a12}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.sl{flex:1 1 240px}input[type=range]{width:100%;height:44px;accent-color:var(--rose);margin:0;display:block}
+.lane{margin-top:26px}.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:4px 20px}
+.row b{font-size:17px}.big{font-size:clamp(34px,6vw,64px);font-variant-numeric:tabular-nums}
+.push .big{color:var(--rose)}
+.track{position:relative;height:clamp(64px,10vw,104px);background:#100813;margin-top:8px;overflow:hidden}
+.alt .track{background:var(--bg)}
+.tick{position:absolute;inset-block:0;width:1px;background:var(--dusk);opacity:.65}
+.fill{position:absolute;inset-block:0;min-width:4px}.push .fill{background:var(--rose)}.poll .fill{background:var(--dusk)}
+.msg{min-height:28px;margin-top:6px;font-size:15px;color:var(--soft)}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:4px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px;margin-top:26px}
+.facts span{display:block;color:var(--soft);margin-top:6px}
+.steps{display:flex;gap:3px;margin-top:24px}.steps div{background:var(--rose);color:#2a0a12;min-height:76px;padding:10px;font-weight:600}
+.key{display:grid;gap:6px;margin:14px 0 0;padding:0;list-style:none;color:var(--soft)}.key b{color:var(--ink)}
+ol{padding-left:22px;max-width:68ch;color:var(--soft)}li{margin-block:8px}
+pre{white-space:pre-wrap;background:var(--bg);padding:16px;margin:12px auto;font:15px/1.5 ui-monospace,Menlo,monospace}
+.small{font-size:14px}
+.runs{margin-top:20px;font-variant-numeric:tabular-nums}
+</style></head><body>
+
+<main>
+<section class="band">
+<h1>The email can't wait for the next check</h1>
+<p>WakeOnMail runs because the email arrived. A routine runs because the clock said so, then finds whatever has been sitting there.</p>
+<div class="ctl">
+<fieldset><legend>Routine checks every</legend><div class="seg" id="seg"></div></fieldset>
+<div class="sl"><label class="t" for="at">Email lands at <b id="atl"></b></label><input type="range" id="at" min="5" max="1435" step="5" value="680"></div>
+<div class="seg"><button class="go" id="play">Replay</button><button id="rnd">Random arrival</button></div>
+</div>
+<div class="lane push"><div class="row"><b>WakeOnMail</b><span class="big" id="pt"></span></div><div class="track" id="ptr"></div><div class="msg" id="pm"></div></div>
+<div class="lane poll"><div class="row"><b>Scheduled routine</b><span class="big" id="rt"></span></div><div class="track" id="rtr"></div><div class="axis"><span>Noon</span><span>6 pm</span><span>Midnight</span><span>6 am</span><span>Noon</span></div><div class="msg" id="rm"></div></div>
+<p class="small">Simulated replay. WakeOnMail uses the slow end of its measured range, 78 seconds. The routine is assumed to check on the clock and report instantly, which flatters it.</p>
+</section>
+
+<section class="band alt">
+<h2 id="fh"></h2>
+<div class="facts" id="facts"></div>
+</section>
+
+<section class="band">
+<h2>Most of WakeOnMail's minute is the chat reply</h2>
+<div class="steps"><div style="flex:14">14s</div><div style="flex:4 0 32px;padding-inline:6px 2px">4s</div><div style="flex:60">30 to 60s</div></div>
+<ul class="key"><li><b>14s</b> from pressing send to the Worker running, mostly Gmail's undo-send delay</li><li><b>4s</b> for the Worker's alert email to reach Muse</li><li><b>30 to 60s</b> for Muse to read it and message you</li></ul>
+<p>Measured December 13, 2026. A real sender has no undo-send delay, so a live restock email should skip most of the first step.</p>
+</section>
+
+<section class="band alt">
+<h2>Run the real race</h2>
+<ol><li>Give Muse the routine below and wait until it confirms the schedule.</li><li>Pick a random moment, not just before a check. From Gmail, send one email to the watched inbox with the subject <b>wakeonmail test</b>.</li><li>Tap the buttons as each thing happens. Both systems are reacting to the same email.</li></ol>
+<pre id="pr">Create a recurring routine that runs every hour. Each time it runs, check my connected Gmail inbox for emails with the subject "wakeonmail test" that arrived since the last check. If there is one, message me: "ROUTINE found it", the time the email arrived, and the time now. If there is nothing new, don't message me. Only look when the schedule runs, and keep my existing "Email received" rule unchanged.</pre>
+<button id="cp">Copy routine</button>
+<div class="facts"><div><div class="big" id="l0"></div><span>since you pressed send</span></div><div><div class="big" id="l1" style="color:var(--rose)"></div><span>WakeOnMail</span></div><div><div class="big" id="l2"></div><span>Routine</span></div></div>
+<div class="ctl"><div class="seg"><button class="go" id="b0">I pressed send</button><button id="b1">WakeOnMail messaged me</button><button id="b2">Routine messaged me</button><button id="un">Undo</button><button id="nw">New run</button></div></div>
+<div class="runs" id="runs"></div>
+<p class="small">Times are saved in this browser only, so you can close the page while the routine waits.</p>
+</section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i),PUSH=78;
+const opts=[[15,'15 min'],[60,'1 hour'],[180,'3 hours'],[360,'6 hours'],[720,'12 hours']];
+let iv=360,raf=0;
+const clock=m=>{m=(Math.floor(m)+720)%1440;const h=Math.floor(m/60);return (h%12||12)+':'+String(m%60).padStart(2,'0')+(h<12?' am':' pm')};
+const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?h+'h'+(m?' '+m+'m':''):m?m+'m'+(x?' '+x+'s':''):x+'s'};
+const at=()=>+$('at').value,wait=()=>(iv-at()%iv)*60;
+$('seg').innerHTML=opts.map(o=>`<button data-v="${o[0]}">${o[1]}</button>`).join('');
+const frame=t=>{ // t = simulated seconds since the email landed
+  const a=at(),w=wait(),l=a/14.4;
+  const p=Math.min(t,PUSH),r=Math.min(t,w);
+  $('pt').textContent=dur(p);$('rt').textContent=dur(r);
+  $('ptr').innerHTML=`<i class="fill" style="left:${l}%;width:${p/864}%"></i>`;
+  let k='';for(let m=0;m<=1440;m+=iv)k+=`<i class="tick" style="left:${m/14.4}%"></i>`;
+  $('rtr').innerHTML=k+`<i class="fill" style="left:${l}%;width:${r/864}%"></i>`;
+  $('pm').textContent=t>=PUSH?`Message in chat at ${clock(a+PUSH/60)}.`:'Email arrived, Worker running.';
+  $('rm').textContent=t>=w?`Found at the ${clock(a+w/60)} check.`:`Waiting for the ${clock(a+w/60)} check.`;
+};
+const still=()=>{cancelAnimationFrame(raf);
+  $('atl').textContent=clock(at());
+  for(const b of $('seg').children)b.setAttribute('aria-pressed',+b.dataset.v===iv);
+  const n=1440/iv,name=opts.find(o=>o[0]===iv)[1];
+  $('fh').textContent=`Checking every ${name.replace(/^1 /,'')} means waiting ${dur(iv*30)} on average`;
+  $('facts').innerHTML=[[dur(iv*60),'longest wait, when the email lands just after a check'],[n,'checks a day, whether or not there is any mail'],['1,100','checks a day, roughly, for polling to guarantee 78 seconds'],['0','checks WakeOnMail makes while nothing is happening']].map(f=>`<div><div class="big">${f[0]}</div><span>${f[1]}</span></div>`).join('');
+  frame(Math.max(PUSH,wait()));
+};
+const play=()=>{still();if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const end=Math.max(PUSH,wait()),s=performance.now();
+  // Ease in, so the first minute is visible before the long wait runs on.
+  const go=n=>{const x=Math.min(1,(n-s)/6000);frame(end*x**3);if(x<1)raf=requestAnimationFrame(go)};
+  raf=requestAnimationFrame(go)};
+$('seg').onclick=e=>{const v=e.target.dataset.v;if(v){iv=+v;still()}};
+$('at').oninput=still;$('play').onclick=play;
+$('rnd').onclick=()=>{$('at').value=5+5*Math.floor(Math.random()*287);play()};
+still();
+
+const KEY='wom-race';let st={run:[],past:[]};
+try{st=JSON.parse(localStorage.getItem(KEY))||st}catch{}
+// run: ordered [event, timestamp]; 0 sent, 1 WakeOnMail, 2 routine
+const get=i=>st.run.find(r=>r[0]===i)?.[1];
+const live=()=>{const s=get(0),a=get(1),b=get(2),now=Date.now();
+  $('l0').textContent=s?dur(((a&&b?Math.max(a,b):now)-s)/1000):'0s';
+  $('l1').textContent=a?dur((a-s)/1000):s?'waiting':'–';$('l2').textContent=b?dur((b-s)/1000):s?'waiting':'–';
+  $('b0').disabled=!!s;$('b1').disabled=!s||!!a;$('b2').disabled=!s||!!b;$('un').disabled=!s;$('nw').disabled=!s;
+};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}
+  $('runs').textContent=st.past.length?'Earlier runs: '+st.past.map(p=>`WakeOnMail ${p[0]==null?'not recorded':dur(p[0])}, routine ${p[1]==null?'not recorded':dur(p[1])}`).join('; '):'';live()};
+[0,1,2].forEach(i=>$('b'+i).onclick=()=>{st.run.push([i,Date.now()]);save()});
+$('un').onclick=()=>{st.run.pop();save()};
+$('nw').onclick=()=>{const s=get(0),d=i=>get(i)?(get(i)-s)/1000:null;if(get(1)||get(2))st.past.push([d(1),d(2)]);st.run=[];save()};
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText($('pr').textContent);$('cp').textContent='Copied'}catch{$('cp').textContent='Select the text to copy'}setTimeout(()=>$('cp').textContent='Copy routine',2000)};
+save();const tm=setInterval(live,1000);
+}
+</script></body></html>

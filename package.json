@@ -1,0 +1,26 @@
+{
+  "name": "wakeonmail",
+  "version": "1.0.0",
+  "description": "Tells your AI assistant to act the moment an email arrives, from alerts written in plain English.",
+  "main": "src/worker.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "eval": "node eval/run.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "postal-mime": "^4.2.1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  }
+}
