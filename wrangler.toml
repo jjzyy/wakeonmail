@@ -1,4 +1,4 @@
-# The WakeOnMail Worker. To run your own, change MAIL_DOMAIN, PUBLIC_URL and database_id (see README.md).
+# The WakeOnMail Worker. To run your own, change MAIL_DOMAIN, PUBLIC_URL and database_id.
 name = "wakeonmail"
 main = "src/worker.js"
 compatibility_date = "2026-10-01"

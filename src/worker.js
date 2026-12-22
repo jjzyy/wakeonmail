@@ -11,6 +11,10 @@ import { forwardAddress } from './alerts.js';
 import { signupPage, verifyPage, welcomePage, connectedPage, connectPage, errorPage, statusPage } from './pages.js';
 
 const ALERTS_FROM = (env) => `alerts@${env.MAIL_DOMAIN}`;
+// A sign-up code allows a few guesses for a short time, and one Muse address can be sent only a few codes a day.
+const CODE_TRIES = 5;
+const CODE_LIFE_MS = 15 * 60_000;
+const CODES_PER_DAY = 5;
 const SLUG = /^u-([a-z0-9]{12})@/i;
 
 const sendMuse = (env, user, text) =>
@@ -119,6 +123,7 @@ async function onFetch(request, env) {
     const muse = String(f.get('muse') || '').trim().toLowerCase();
     if (env.SIGNUP_CODE && f.get('code') !== env.SIGNUP_CODE) return signupPage(env, 'That invite code is not valid.');
     if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(muse) || muse.length > 200) return signupPage(env, 'Enter a valid Muse Mail address.');
+    if ((await db.recentSignups(env, muse, Date.now() - 86_400_000)) >= CODES_PER_DAY) return signupPage(env, 'Too many sign-ups for that Muse address today. Try again tomorrow.');
     const token = `wom_${randomId(24)}`;
     // Prove the Muse address is the user's: anyone could type someone else's, and that Muse trusts alerts@.
     const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
@@ -139,6 +144,7 @@ async function onFetch(request, env) {
     const user = await userFromToken(env, token);
     if (!user) return errorPage('That token is not valid.', 401);
     if (!user.muse_verified) {
+      if (!(await db.useCodeTry(env, user.id, CODE_TRIES, Date.now() - CODE_LIFE_MS))) return errorPage('That code has expired or had too many wrong guesses. Sign up again to get a new one.', 429);
       if (!user.muse_code_hash || (await sha256(String(f.get('code') || '').trim())) !== user.muse_code_hash) return verifyPage(token, 'That code is not right.');
       await db.verifyMuse(env, user.id);
     }

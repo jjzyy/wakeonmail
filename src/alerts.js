@@ -17,8 +17,8 @@ async function gmailReady(env, user) {
   if (status === 'accepted') return { ready: true };
   return {
     ready: false,
-    next: `One-time step: in Gmail settings > Forwarding and POP/IMAP, add ${forwardAddress(env, user)} and confirm it. ` +
-      `The confirmation email arrives in this inbox within a minute. (Status now: ${status}.)`,
+    next: `One-time step: in Gmail settings > Forwarding and POP/IMAP, add ${forwardAddress(env, user)} as a forwarding address. ` +
+      `After a minute, open ${env.PUBLIC_URL}/connect, press "Check setup status" and use the "Confirm forwarding" button. (Status now: ${status}.)`,
   };
 }
 

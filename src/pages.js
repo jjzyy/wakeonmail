@@ -37,9 +37,9 @@ export const welcomePage = (env, { token, forward, mcpUrl }) => page('Your WakeO
 "When an email titled Email received arrives from alerts@${esc(env.MAIL_DOMAIN)}, carry out the WakeOnMail alert it describes."</li>
 <li>Connect Gmail so filters are created for you:
 <form method="post" action="/gmail/connect"><input type="hidden" name="token" value="${esc(token)}"><button>Connect Gmail</button></form></li>
-<li>In Gmail settings, Forwarding and POP/IMAP, add <code>${esc(forward)}</code>. Your Muse receives the confirmation code within a minute; enter it in Gmail.</li>
+<li>In Gmail settings, Forwarding and POP/IMAP, add <code>${esc(forward)}</code>. Gmail then sends WakeOnMail a confirmation link. After a minute, open the <a href="/connect">connect page</a>, press <strong>Check setup status</strong>, and use the <strong>Confirm forwarding</strong> button.</li>
 </ol>
-<p>Then ask Muse something like: "Tell me when Stussy restocks the Bone Thermal in medium."</p>`);
+<p>Then ask Muse something like: "When the shop emails that the black hoodie is back in medium, message me the link."</p>`);
 
 export const connectPage = () => page('Connect Gmail', `
 <h1>Connect Gmail</h1>
@@ -64,7 +64,7 @@ export const statusPage = ({ gmail, forward, forwarding, confirmLink, confirmAt 
 
 export const connectedPage = (forward, address) => page('Gmail connected', `
 <h1>Gmail connected</h1><p>${esc(address)} is connected. If you haven't yet, add <code>${esc(forward)}</code>
-as a forwarding address in Gmail settings and enter the code your Muse receives. You can close this page.</p>`);
+as a forwarding address in Gmail settings. After a minute, open the <a href="/connect">connect page</a> and press <strong>Check setup status</strong> to confirm it.</p>`);
 
 export const errorPage = (msg, status = 400, again = { href: '/', label: 'Start again' }) => {
   const r = page('WakeOnMail', `<h1>Something's off</h1><p class="err">${esc(msg)}</p><p><a href="${esc(again.href)}">${esc(again.label)}</a></p>`);

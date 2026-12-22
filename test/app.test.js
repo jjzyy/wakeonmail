@@ -312,3 +312,32 @@ test('oauth state: signed, tamper-proof, expires', async () => {
   assert.equal(await verify('other', st), null);
   assert.equal(await verify('k', await sign('k', 'u1', -1)), null);
 });
+
+const post = (path, fields) => new Request('https://w.test' + path, { method: 'POST', body: new URLSearchParams(fields) });
+const signUp = async (s, muse) => {
+  const html = await (await worker.fetch(post('/signup', { muse }), s.env)).text();
+  return { html, token: html.match(/name="token" value="([^"]+)"/)?.[1], code: s.sent.at(-1)?.text.match(/code is (\d{6})/)?.[1] };
+};
+test('signup: the right code stops working after five wrong guesses', async () => {
+  const s = await setup();
+  const { token, code } = await signUp(s, 'new@muse.ai');
+  const wrong = code === '111111' ? '222222' : '111111';
+  for (let i = 0; i < 5; i++) assert.equal((await worker.fetch(post('/verify', { token, code: wrong }), s.env)).status, 200);
+  assert.equal((await worker.fetch(post('/verify', { token, code }), s.env)).status, 429);
+  assert.equal((await db.userByToken(s.env, await sha256(token))).muse_verified, 0);
+});
+test('signup: an old code is refused, a fresh one works', async () => {
+  const s = await setup();
+  const old = await signUp(s, 'new@muse.ai');
+  s.env.DB.sql.prepare('UPDATE users SET created_at = created_at - 3600000 WHERE muse_address = ?').run('new@muse.ai');
+  assert.equal((await worker.fetch(post('/verify', old), s.env)).status, 429);
+  const fresh = await signUp(s, 'new@muse.ai');
+  assert.match(await (await worker.fetch(post('/verify', fresh), s.env)).text(), /Your WakeOnMail setup/);
+});
+test('signup: one Muse address gets at most five codes a day', async () => {
+  const s = await setup();
+  for (let i = 0; i < 5; i++) await signUp(s, 'new@muse.ai');
+  const before = s.sent.length;
+  assert.match((await signUp(s, 'new@muse.ai')).html, /Too many sign-ups/);
+  assert.equal(s.sent.length, before);
+});

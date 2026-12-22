@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 export function fakeD1() {
   const sql = new DatabaseSync(':memory:');
-  for (const f of ['0001_init.sql', '0002_gmail_confirm.sql', '0003_alert_timing.sql', '0004_dedupe.sql']) sql.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+  for (const f of ['0001_init.sql', '0002_gmail_confirm.sql', '0003_alert_timing.sql', '0004_dedupe.sql', '0005_code_limits.sql']) sql.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
   const stmt = (q, args = []) => ({
     bind: (...a) => stmt(q, a),
     first: async () => sql.prepare(q).get(...args) ?? null,

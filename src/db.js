@@ -13,6 +13,12 @@ export const db = {
   insertUser: (env, u) =>
     env.DB.prepare('INSERT INTO users (id, slug, muse_address, muse_code_hash, muse_verified, token_hash, ntfy_topic, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(u.id, u.slug, u.muse_address, u.muse_code_hash ?? null, u.muse_verified ? 1 : 0, u.token_hash, u.ntfy_topic ?? null, Date.now()).run(),
+  // Counts the guess before it is checked, so parallel guesses can't get around the limit. False when none are left.
+  useCodeTry: async (env, id, max, since) =>
+    !!(await env.DB.prepare('UPDATE users SET muse_code_tries = muse_code_tries + 1 WHERE id = ? AND muse_code_tries < ? AND created_at > ? RETURNING id')
+      .bind(id, max, since).first()),
+  recentSignups: async (env, muse, since) =>
+    (await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE muse_address = ? AND created_at > ?').bind(muse, since).first()).n,
   verifyMuse: (env, id) => env.DB.prepare('UPDATE users SET muse_verified = 1, muse_code_hash = NULL WHERE id = ?').bind(id).run(),
   setGmailConfirm: (env, id, encryptedLink) =>
     env.DB.prepare('UPDATE users SET gmail_confirm = ?, gmail_confirm_at = ? WHERE id = ?').bind(encryptedLink, encryptedLink ? Date.now() : null, id).run(),
