@@ -1,10 +1,11 @@
 // Test doubles: a D1-compatible database over node:sqlite, a scripted AI, and fetch stubs.
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 export function fakeD1() {
   const sql = new DatabaseSync(':memory:');
-  for (const f of ['0001_init.sql', '0002_gmail_confirm.sql', '0003_alert_timing.sql', '0004_dedupe.sql', '0005_code_limits.sql']) sql.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).sort()) sql.exec(readFileSync(new URL(f, dir), 'utf8'));
   const stmt = (q, args = []) => ({
     bind: (...a) => stmt(q, a),
     first: async () => sql.prepare(q).get(...args) ?? null,
@@ -31,7 +32,7 @@ export function stubFetch({ missing = [], gmail = {} } = {}) {
       const name = new URL(url).searchParams.get('name');
       return json({ Status: missing.includes(name) ? 3 : 0, Answer: missing.includes(name) ? [] : [{ data: 'x' }] });
     }
-    if (url.includes('oauth2.googleapis.com/token')) return json({ access_token: 'at' });
+    if (url.includes('oauth2.googleapis.com/token')) return json({ access_token: 'at', refresh_token: 'rt', scope: 'gmail.settings.basic', id_token: `x.${btoa(JSON.stringify({ email: 'me@gmail.com' }))}.x` });
     // Google's confirmation link: opening it accepts forwarding when gmail.confirmOnOpen is set.
     if (url.startsWith('https://mail.google.com/')) { if (gmail.confirmOnOpen) gmail.forwarding = 'accepted'; return { ok: true, status: 200, text: async () => '<p>Confirmed</p>' }; }
     if (url.includes('/forwardingAddresses/')) return gmail.forwarding ? json({ verificationStatus: gmail.forwarding }) : json({}, 404);

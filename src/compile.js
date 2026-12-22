@@ -21,6 +21,22 @@ and what their assistant should do when it arrives. Return JSON with:
   "notify me" button, a price alert) for such emails to be sent at all.
 Answer with JSON only.`;
 
+// For webhooks there is no sender to find: the service calls the alert's own address.
+const SYSTEM_HOOK = `You set up alerts that fire when another service calls a webhook. The user describes, in their own
+words, the event they expect and what their assistant should do. Return JSON with:
+- name: 2 to 6 words naming the alert.
+- condition: one yes/no question a reader could answer from the event's data, including the user's specifics.
+  Start with "Does this event". Example: "Does this event report a payment of more than $500?"
+  Use an empty string if the user wants every event that arrives.
+- action: what the assistant should do, in the user's own words. If they did not say, use "Message me."
+Answer with JSON only.`;
+
+const SCHEMA_HOOK = {
+  type: 'object',
+  properties: { name: { type: 'string' }, condition: { type: 'string' }, action: { type: 'string' } },
+  required: ['name', 'condition', 'action'],
+};
+
 const SCHEMA = {
   type: 'object',
   properties: {
@@ -62,10 +78,19 @@ export function validate(p) {
     return s;
   };
   const domains = [...new Set((p.domains || []).map(cleanDomain).filter(Boolean))];
-  if (!domains.length) throw new AlertError('Which sender should this watch? Name the store or website the email comes from.');
+  const webhook = p.source === 'webhook';
+  if (!webhook && !domains.length) throw new AlertError('Which sender should this watch? Name the store or website the email comes from.');
   if (domains.length > 5) throw new AlertError('An alert can watch at most 5 senders; split it into separate alerts.');
   const keywords = [...new Set((p.keywords || []).map((k) => String(k).trim().toLowerCase()).filter((k) => WORD.test(k)))].slice(0, 4);
+  if (webhook) {
+    return {
+      source: 'webhook', name: text(p.name, 60, 'name'), domains, keywords: [],
+      condition: String(p.condition ?? '').trim() ? text(p.condition, 300, 'condition') : '',
+      action: text(p.action, 500, 'action'), needs_subscription: false, gmail_query: '',
+    };
+  }
   return {
+    source: 'email',
     name: text(p.name, 60, 'name'),
     domains,
     keywords,
@@ -130,14 +155,16 @@ export async function resolveSender({ brand, domain }) {
 export async function compileRequest(env, request, overrides = {}) {
   request = String(request || '').trim();
   if (request.length < 8 || request.length > 1000) throw new AlertError('Describe the alert in a sentence or two (under 1000 characters).');
+  const webhook = overrides.source === 'webhook';
   let proposed;
   try {
     proposed = await runJson(env, MODELS.compile(env), {
-      system: SYSTEM, user: `Request: ${request}`, schema: SCHEMA, maxTokens: 400, timeoutMs: 20000,
+      system: webhook ? SYSTEM_HOOK : SYSTEM, user: `Request: ${request}`, schema: webhook ? SCHEMA_HOOK : SCHEMA, maxTokens: 400, timeoutMs: 20000,
     });
   } catch (e) {
     throw new AlertError('Could not read that request right now; try again in a minute.');
   }
+  if (webhook) return validate({ ...proposed, source: 'webhook', domains: overrides.domains || [] });
   let domains = overrides.domains;
   if (!domains?.length) {
     const senders = (proposed?.senders || []).slice(0, 5);

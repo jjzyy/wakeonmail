@@ -59,17 +59,24 @@ match.
 
 ```mermaid
 flowchart LR
+  W[Another service sends a webhook] --> C[Cloudflare Worker]
   A[Email arrives in Gmail] --> B[Gmail filter forwards it]
-  B --> C[Cloudflare Worker]
+  B --> C
   C --> D{AI check: does it<br/>meet the condition?}
   D -- No --> E[Nothing happens]
   D -- Yes --> F[Muse does your saved action]
 ```
 
+There are two kinds of alert:
+
+- **Webhook alerts** are for services that can call a web address when something happens, such as code hosts, payment and
+  form tools, and smart homes. Muse gives you a private address to paste into the service. No Gmail needed.
+- **Email alerts** are for everything that only sends email, like most shops, ticket sites and restaurants.
+
 Muse talks to WakeOnMail through a connector, so you manage everything by chatting. Ask Muse to create, list, test or
 delete an alert, and it does the rest. After acting on an alert, Muse reports back so you can see how long it took.
 
-When you ask for an alert, an AI model turns your words into four parts, and Muse shows them to you before saving:
+When you ask for an email alert, an AI model turns your words into four parts, and Muse shows them to you before saving:
 
 | Part | Example |
 |---|---|
@@ -80,13 +87,17 @@ When you ask for an alert, an AI model turns your words into four parts, and Mus
 
 The condition is what lets a restock email through and keeps a sale email from the same shop quiet.
 
-WakeOnMail can only react to emails that get sent, so sign up for the shop's restock notification first.
+Webhook alerts have only the condition and the action. Leave out the condition and every event alerts.
+
+Email alerts can only react to emails that get sent, so sign up for the shop's restock notification first.
 
 ## Privacy and safety
 
-- **Emails can't give Muse instructions.** An alert contains only your saved name and action, a link on the
-  sender's own domain, the arrival time and a reference id. It never includes the email's text.
-- **Emails aren't stored.** The database keeps each result, its timing and a hash used to skip repeat deliveries.
+- **Emails and webhooks can't give Muse instructions.** An alert contains only your saved name and action, a link on a
+  site the alert names, the arrival time and a reference id. It never includes the text that arrived.
+- **Webhook addresses are private.** Each is long and random, limited to a set number of events an hour, and stops
+  working when you delete the alert. Anyone who has the address can trigger that alert, so don't share it.
+- **What arrives isn't stored.** The database keeps each result, its timing and a hash used to skip repeat deliveries.
   The text is sent to Cloudflare Workers AI for the check.
 - **Gmail access is limited** to settings and filters. WakeOnMail can't read your inbox; it sees only what your
   filters forward. The Gmail token is stored encrypted.

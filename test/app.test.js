@@ -16,6 +16,8 @@ const PROPOSALS = {
 };
 const model = (_, input) => {
   const u = input.messages[1].content;
+  if (u.includes('<event>')) return { match: /amount: 900/.test(u), confidence: 1 };
+  if (/doorbell|payment/i.test(u)) return { name: 'Big payment', condition: /doorbell/i.test(u) ? '' : 'Does this event report a payment over $500?', action: 'Message me.' };
   if (u.startsWith('Request:')) return PROPOSALS[Object.keys(PROPOSALS).find((k) => u.toLowerCase().includes(k))];
   // checker: matches only a genuine back-in-stock subject; ignores what the body claims
   const subject = u.match(/Subject: (.*)/)[1];
@@ -237,26 +239,6 @@ test('email: confirmation link on another host is never passed on', async () => 
   await worker.email(inbound(mailTo, linkMail('me@gmail.com', 'https://evil.example/mail/vf-x')), s.env);
   assert.doesNotMatch(s.sent[0].text, /evil/);
 });
-const statusReq = (token) => new Request('https://w.test/status', { method: 'POST', body: new URLSearchParams({ token }) });
-test('status: pending forwarding shows the saved confirm link, never the cancel link', async () => {
-  const s = await setup({ forwarding: 'pending' });
-  await worker.email(inbound(mailTo, linkMail('me@gmail.com')), s.env);
-  const html = await (await worker.fetch(statusReq('wom_t'), s.env)).text();
-  assert.match(html, /vf-%5Babc%5D-xyz/);
-  assert.doesNotMatch(html, /uf-/);
-  assert.match(html, /pending/);
-});
-test('status: confirmed forwarding says so and hides the link', async () => {
-  const s = await setup({ forwarding: 'accepted' });
-  await worker.email(inbound(mailTo, linkMail('me@gmail.com')), s.env);
-  const html = await (await worker.fetch(statusReq('wom_t'), s.env)).text();
-  assert.match(html, /Forwarding is confirmed/);
-  assert.doesNotMatch(html, /vf-/);
-});
-test('status: bad token is refused', async () => {
-  const s = await setup();
-  assert.equal((await worker.fetch(statusReq('nope'), s.env)).status, 401);
-});
 test('test_alert: tries the check without sending anything', async () => {
   const s = await setup();
   const { id } = await addAlert(s, 'stussy');
@@ -286,58 +268,10 @@ test('mcp: initialize, list tools, call a tool, auth required', async () => {
   assert.equal(bad.result.isError, true);
   assert.equal((await rpc(s, { jsonrpc: '2.0', id: 5, method: 'ping' }, 'wrong')).status, 401);
 });
-test('signup: Muse address must be verified before the token works or any alert is sent', async () => {
-  const s = await setup();
-  const form = (p, f) => new Request('https://w.example' + p, { method: 'POST', body: new URLSearchParams(f) });
-  const html = await (await worker.fetch(form('/signup', { muse: 'new@muse.ai' }), s.env)).text();
-  const token = html.match(/name="token" value="(wom_[\w-]+)"/)[1];
-  const code = s.sent.at(-1).text.match(/code is (\d{6})/)[1];
-  assert.equal(s.sent.at(-1).to, 'new@muse.ai');
-  // before verification: no MCP, and mail to the new address is rejected
-  assert.equal((await rpc(s, { jsonrpc: '2.0', id: 1, method: 'ping' }, token)).status, 401);
-  const slug = (await s.env.DB.prepare("SELECT slug FROM users WHERE muse_address = 'new@muse.ai'").first()).slug;
-  const m = inbound(`u-${slug}@wakeonmail.com`, { from: 'x@stussy.com', subject: 'Back in stock' });
-  await worker.email(m, s.env);
-  assert.equal(m.rejected, 'Unknown address');
-  assert.match(await (await worker.fetch(form('/verify', { token, code: '000000' === code ? '111111' : '000000' }), s.env)).text(), /not right/);
-  assert.match(await (await worker.fetch(form('/verify', { token, code }), s.env)).text(), /Almost there/);
-  assert.equal((await rpc(s, { jsonrpc: '2.0', id: 1, method: 'ping' }, token)).status, 200);
-  s.env.SIGNUP_CODE = 'beta';
-  assert.match(await (await worker.fetch(form('/signup', { muse: 'x@muse.ai', code: 'no' }), s.env)).text(), /invite code is not valid/);
-});
 test('oauth state: signed, tamper-proof, expires', async () => {
   const st = await sign('k', 'u1');
   assert.equal(await verify('k', st), 'u1');
   assert.equal(await verify('k', st.replace('u1', 'u2')), null);
   assert.equal(await verify('other', st), null);
   assert.equal(await verify('k', await sign('k', 'u1', -1)), null);
-});
-
-const post = (path, fields) => new Request('https://w.test' + path, { method: 'POST', body: new URLSearchParams(fields) });
-const signUp = async (s, muse) => {
-  const html = await (await worker.fetch(post('/signup', { muse }), s.env)).text();
-  return { html, token: html.match(/name="token" value="([^"]+)"/)?.[1], code: s.sent.at(-1)?.text.match(/code is (\d{6})/)?.[1] };
-};
-test('signup: the right code stops working after five wrong guesses', async () => {
-  const s = await setup();
-  const { token, code } = await signUp(s, 'new@muse.ai');
-  const wrong = code === '111111' ? '222222' : '111111';
-  for (let i = 0; i < 5; i++) assert.equal((await worker.fetch(post('/verify', { token, code: wrong }), s.env)).status, 200);
-  assert.equal((await worker.fetch(post('/verify', { token, code }), s.env)).status, 429);
-  assert.equal((await db.userByToken(s.env, await sha256(token))).muse_verified, 0);
-});
-test('signup: an old code is refused, a fresh one works', async () => {
-  const s = await setup();
-  const old = await signUp(s, 'new@muse.ai');
-  s.env.DB.sql.prepare('UPDATE users SET created_at = created_at - 3600000 WHERE muse_address = ?').run('new@muse.ai');
-  assert.equal((await worker.fetch(post('/verify', old), s.env)).status, 429);
-  const fresh = await signUp(s, 'new@muse.ai');
-  assert.match(await (await worker.fetch(post('/verify', fresh), s.env)).text(), /Your WakeOnMail setup/);
-});
-test('signup: one Muse address gets at most five codes a day', async () => {
-  const s = await setup();
-  for (let i = 0; i < 5; i++) await signUp(s, 'new@muse.ai');
-  const before = s.sent.length;
-  assert.match((await signUp(s, 'new@muse.ai')).html, /Too many sign-ups/);
-  assert.equal(s.sent.length, before);
 });

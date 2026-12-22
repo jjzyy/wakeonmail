@@ -12,6 +12,10 @@ place, price limit) against the email, and compare numbers carefully. Promotions
 the same sender do not match unless the condition says they should.
 Answer with JSON only.`;
 
+// The same rules for webhooks, which carry data instead of a written email.
+const SYSTEM_EVENT = SYSTEM.replace('whether an email meets', 'whether an event sent by another service meets')
+  .replaceAll('The email', 'The event').replaceAll('the email', 'the event');
+
 const SCHEMA = {
   type: 'object',
   properties: { match: { type: 'boolean' }, confidence: { type: 'number' } },
@@ -26,7 +30,15 @@ export const prefilter = (alert, email) => alert.domains.some((d) => onDomain(em
 // Returns { outcome: 'match' | 'no_match' | 'unverified', ms }.
 export async function checkEmail(env, alert, email) {
   const start = Date.now();
-  const user = `Condition: ${alert.condition}
+  const event = alert.source === 'webhook';
+  if (event && !alert.condition) return { outcome: 'match', ms: 0 }; // the user wants every event
+  const user = event ? `Condition: ${alert.condition}
+
+<event>
+${clip(email.text, 6000)}
+</event>
+
+Does this event meet the condition?` : `Condition: ${alert.condition}
 
 <email>
 From: ${clip(email.name, 80)} <${email.from}>
@@ -36,7 +48,7 @@ Body: ${clip(email.text, 3000)}
 
 Does this email meet the condition?`;
   try {
-    const r = await runJson(env, MODELS.check(env), { system: SYSTEM, user, schema: SCHEMA, maxTokens: 40 });
+    const r = await runJson(env, MODELS.check(env), { system: event ? SYSTEM_EVENT : SYSTEM, user, schema: SCHEMA, maxTokens: 40 });
     if (typeof r?.match !== 'boolean') throw new Error('bad AI answer');
     return { outcome: r.match ? 'match' : 'no_match', ms: Date.now() - start };
   } catch (e) {
