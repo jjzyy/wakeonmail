@@ -1,0 +1,58 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Setup demo</title><style>
+*{box-sizing:border-box}body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#ece5f1;font:22px/1.45 system-ui;color:#1a0f1f}
+#cap{height:120px;padding:0 44px;display:flex;align-items:center;gap:24px;background:#1a0f1f;color:#fff}#cap b{font-size:34px}#cap span{font-size:24px;color:#d8c9e6}
+.pane{position:absolute;top:150px;bottom:30px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px #0002}
+.bar{height:50px;padding:0 20px;display:flex;align-items:center;font-size:18px;background:#f6f2f9;color:#5c4d66;border-bottom:1px solid #ddd3e6}
+#site{left:30px;width:1130px}#site iframe{border:0;width:869px;height:654px;transform:scale(1.3);transform-origin:0 0}
+#muse{right:30px;width:700px}#chat{position:absolute;inset:50px 0 0;padding:20px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.m{padding:11px 16px;border-radius:16px;max-width:86%;white-space:pre-wrap;overflow-wrap:anywhere;flex:none}.you{align-self:flex-end;background:#1a0f1f;color:#fff}.ai{align-self:flex-start;background:#f0eaf5}
+.mail,.set{align-self:stretch;max-width:none;font-size:18px;border:1.5px solid #cbb9da;background:#fff}.mail b,.set b{display:block;color:#6b5480}
+#cur{position:absolute;z-index:9;left:900px;top:700px;transition:left .65s,top .65s;pointer-events:none}#cur.hit svg{transform:scale(.75)}#cur svg{transition:transform .12s}
+#end{position:absolute;inset:0;background:#1a0f1f;color:#fff;display:none;place-content:center;text-align:center;font-size:30px}#end b{font-size:62px}
+</style></head><body><div id="cap"><b></b><span></span></div>
+<div class="pane" id="site"><div class="bar">WakeOnMail setup page (real code, fake account)</div><iframe src="/"></iframe></div>
+<div class="pane" id="muse"><div class="bar">Muse (stand-in for this demo, waits shortened)</div><div id="chat"></div></div>
+<div id="cur"><svg width="34" height="44" viewBox="0 0 17 22"><path d="M1 1v17l4.5-4 3 7 3-1.3-3-6.700H15z" fill="#000" stroke="#fff" stroke-width="1.4"/></svg></div><div id="end"></div>
+<script>
+const $=(s)=>document.querySelector(s),wait=(ms)=>new Promise(r=>setTimeout(r,ms)),f=$('iframe'),doc=()=>f.contentDocument;
+const cap=(a,b='')=>{$('#cap b').textContent=a;$('#cap span').textContent=b};
+const say=(who,text,title)=>{const d=document.createElement('div');d.className='m '+who;if(title){const b=document.createElement('b');b.textContent=title;d.append(b)}d.append(text);$('#chat').append(d);while($('#chat').scrollHeight>$('#chat').clientHeight+2||$('#chat').firstChild.offsetTop<8)$('#chat').firstChild.remove()};
+const until=async(fn,what)=>{for(let i=0;i<150;i++){try{const v=fn();if(v)return v}catch{}await wait(100)}throw Error('timed out: '+what)};
+const btn=(text)=>[...doc().querySelectorAll('button,a,summary')].find(b=>b.textContent.trim()===text);
+const point=async(el)=>{el.scrollIntoView({behavior:'smooth',block:'center'});await wait(650);const r=el.getBoundingClientRect();$('#cur').style.left=30+(r.left+Math.min(r.width/2,140))*1.3+'px';$('#cur').style.top=200+(r.top+r.height/2)*1.3+'px';await wait(800)};
+const hit=async(el)=>{await point(el);$('#cur').classList.add('hit');await wait(140);$('#cur').classList.remove('hit')};
+const click=async(text)=>{const el=await until(()=>btn(text),text);await hit(el);el.click();await wait(500)};
+const copy=async(value)=>{const el=await until(()=>[...doc().querySelectorAll('[data-copy]')].find(b=>value(b.dataset.copy)),'copy');await hit(el);el.textContent='Copied';await wait(700);return el.dataset.copy};
+const type=async(sel,text)=>{const el=await until(()=>doc().querySelector(sel),sel);await hit(el);for(const c of text){el.value+=c;await wait(45)}await wait(400)};
+const page=(t)=>until(()=>doc().readyState==='complete'&&doc().body.innerText.includes(t),t);
+const sent=async()=>(await(await fetch('/_sent')).json()).at(-1);
+let token;const tool=async(name,args={})=>{const r=await(await fetch('/mcp',{method:'POST',credentials:'omit',headers:{authorization:'Bearer '+token},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})})).json();if(r.error||r.result.isError)throw Error(name+': '+JSON.stringify(r));return JSON.parse(r.result.content[0].text)};
+window.run=async()=>{
+  cap('Sign in','with your Muse Mail address');await page('Your assistant acts');await wait(1500);
+  await type('#muse','alex@muse.ai');await click('Continue');await page('Check your Muse');
+  const code=(await sent()).match(/code is (\d{6})/)[1];
+  say('mail','Your WakeOnMail verification code is '+code+'.','Email to Muse');await wait(900);say('you',"What's my WakeOnMail code?");await wait(900);say('ai',"It's "+code+'.');await wait(900);
+  await type('#code',code);await click('Continue');await page('Set up WakeOnMail');
+  cap('1. Connect Muse','so you can create alerts by asking');await wait(2200);
+  await click('Show my connector details');await page('Token');await wait(800);
+  const url=await copy(v=>v.endsWith('/mcp'));say('set','Address: https://wakeonmail.…/mcp','Muse settings: add custom connector');
+  token=await copy(v=>v.startsWith('wom_'));say('set','Token: '+token.slice(0,8)+'••••••••','Muse settings: add custom connector');await wait(900);
+  say('you','List my WakeOnMail alerts.');await wait(700);const list=await tool('list_alerts');say('ai',(list.alerts||list).length?'You have alerts.':"Connected. You don't have any alerts yet.");await wait(900);
+  await click("I've added it");await until(()=>doc().querySelector('#now')?.innerText.includes('2. Let Muse act'),'step 2');await wait(1400);
+  cap('2. Let Muse act on alerts','trust one sender, send one message');
+  const from=await copy(v=>v.startsWith('alerts@'));say('set',from,'Muse Mail settings: trusted sender added');await wait(700);
+  const rule=await copy(v=>v.startsWith('When an email'));say('you',rule);await wait(1000);say('ai',"Got it. I'll act on those right away.");await wait(1500);
+  cap('2. Let Muse act on alerts','then send a practice alert to prove it works');await click('Send practice alert');await page('Practice alert sent.');
+  const ref=(await sent()).match(/ref "([^"]+)"/)[1];say('mail','WakeOnMail alert "Practice": Message me "WakeOnMail is working".','Email to Muse');await wait(1600);say('ai','WakeOnMail is working');await tool('alert_done',{ref});
+  await page('Muse is ready');await wait(2600);
+  cap('3. Connect Gmail','so WakeOnMail can watch for your emails');await click('Connect Gmail');await page('Google asks');await wait(2200);await click('Allowed, continue');await page('Now let Gmail forward');await wait(600);
+  await copy(v=>v.startsWith('u-'));cap('3. Connect Gmail',"paste that address into Gmail's forwarding settings");await wait(2600);await fetch('/_forward');
+  say('mail','Gmail asks you to confirm forwarding to your WakeOnMail address.','Email to Muse');await page('Confirm forwarding');await until(()=>btn('Confirm forwarding'),'confirm');await wait(700);
+  await hit(btn('Confirm forwarding'));f.src='/_confirm';await page('new tab');await wait(1700);await click('Pressed Confirm, back to setup');await page("You're ready");await wait(2200);
+  cap('4. Create your first alert','just ask');const ask='When North Pine emails that the black hoodie is back in medium, message me the link.';
+  say('you',ask);await wait(1300);const p=await tool('preview_alert',{request:ask});say('ai','Watch for: '+p.alert.domains[0]+'\nAlert if: '+p.alert.condition+'\nThen: '+p.alert.action+'\n\nSave it?');await wait(3200);
+  say('you','Yes');await wait(700);const c=await tool('create_alert',{request:ask,alert:p.alert});if(c.gmail_filter!=='created')throw Error('filter not created');say('ai','Saved. The Gmail filter is set up too.');await page("You're all set");await wait(2000);
+  cap('The email arrives','and Muse acts');await fetch('/_shop');const t=await sent();say('mail',t.split('\n').slice(0,2).join('\n'),'Email to Muse');await wait(2000);
+  say('ai','The black hoodie is back in medium: '+t.match(/Link: (\S+)/)[1]);await tool('alert_done',{ref:t.match(/ref "([^"]+)"/)[1]});await wait(3200);
+  $('#end').innerHTML='<b>Set up once. Then just ask.</b><p>Demo with a fake account. In live tests, Muse took about 20 to 80 seconds to act.</p>';$('#end').style.display='grid';$('#cur').remove();await wait(3500);return 'done'};
+</script></body></html>
